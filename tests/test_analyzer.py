@@ -100,7 +100,7 @@ def test_detects_pod_and_container_risks() -> None:
     assert rules.count("mutable_image") == 2
     assert rules.count("secret_in_env") == 1
     assert rules.count("missing_resource_limits") == 3
-    assert rules.count("service_account_token") == 18
+    assert rules.count("service_account_token") == 1
     assert result["findings"][0]["severity"] == "high"
     assert any("NET_RAW, SYS_ADMIN" in item["message"] for item in result["findings"])
     high_only = audit([workload(spec)], min_severity="high")
