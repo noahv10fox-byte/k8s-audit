@@ -23,6 +23,38 @@ SENSITIVE_ENV_RE = re.compile(
     r"(pass(?:word|wd)?|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)",
     re.IGNORECASE,
 )
+SENSITIVE_HOST_PREFIXES = (
+    "/boot",
+    "/dev",
+    "/etc",
+    "/proc",
+    "/root",
+    "/sys",
+    "/var/lib/docker",
+    "/var/lib/kubelet",
+    "/var/run/docker.sock",
+)
+
+
+def _is_sensitive_host_path(path: str) -> bool:
+    normalized = path.rstrip("/") or "/"
+    if normalized == "/":
+        return True
+    return any(
+        normalized == prefix or normalized.startswith(prefix + "/")
+        for prefix in SENSITIVE_HOST_PREFIXES
+    )
+
+
+def _is_unconfined(security: dict[str, Any], pod_security: dict[str, Any]) -> bool:
+    for context in (security, pod_security):
+        seccomp = _dict(context.get("seccompProfile"))
+        if _text(seccomp.get("type")) == "Unconfined":
+            return True
+        apparmor = _dict(context.get("appArmorProfile"))
+        if _text(apparmor.get("type")) == "Unconfined":
+            return True
+    return False
 
 
 def _text(value: Any) -> str:
@@ -107,6 +139,46 @@ def _container_findings(
                 name,
             )
         )
+    if _is_unconfined(security, pod_security):
+        findings.append(
+            _finding(
+                workload,
+                "seccomp_unconfined",
+                "medium",
+                "seccomp or AppArmor profile is explicitly Unconfined",
+                name,
+            )
+        )
+    if security.get("readOnlyRootFilesystem") is False:
+        findings.append(
+            _finding(
+                workload,
+                "writable_root_filesystem",
+                "low",
+                "readOnlyRootFilesystem is set to false",
+                name,
+            )
+        )
+    ports = container.get("ports")
+    if isinstance(ports, list):
+        exposed: list[str] = []
+        for port in ports:
+            if not isinstance(port, dict):
+                continue
+            host_port = port.get("hostPort")
+            container_port = port.get("containerPort")
+            if isinstance(host_port, int) and not isinstance(host_port, bool) and host_port > 0:
+                exposed.append(f"{host_port}->{container_port}")
+        if exposed:
+            findings.append(
+                _finding(
+                    workload,
+                    "host_port",
+                    "medium",
+                    f"container binds host ports: {', '.join(exposed)}",
+                    name,
+                )
+            )
 
     run_as_user = security.get("runAsUser", pod_security.get("runAsUser"))
     run_as_non_root = security.get("runAsNonRoot", pod_security.get("runAsNonRoot"))
@@ -213,6 +285,15 @@ def audit(workloads: list[Workload], min_severity: str = "low") -> dict[str, Any
                             f"volume '{volume_name}' mounts host path {path}",
                         )
                     )
+                    if _is_sensitive_host_path(path):
+                        findings.append(
+                            _finding(
+                                workload,
+                                "sensitive_host_path",
+                                "high",
+                                f"volume '{volume_name}' mounts sensitive host path {path}",
+                            )
+                        )
 
         if spec.get("automountServiceAccountToken") is not False:
             findings.append(

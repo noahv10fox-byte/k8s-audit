@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -11,28 +10,25 @@ from typing import Any
 
 from k8s_audit import __version__
 from k8s_audit.analyzer import audit
-from k8s_audit.parser import ParsedK8s, merge, parse_text
+from k8s_audit.gate import add_common_arguments, finish_output
+from k8s_audit.parser import ParsedK8s, merge, parse_text, parse_yaml
+
+PROG = "k8s-audit"
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="k8s-audit",
-        description="Audit Kubernetes workload JSON exports for risky pod settings.",
+        prog=PROG,
+        description="Audit Kubernetes workload JSON or YAML exports for risky pod settings.",
     )
-    parser.add_argument("files", nargs="+", help="Kubernetes JSON or NDJSON files to audit.")
-    parser.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
+    parser.add_argument("files", nargs="+", help="Kubernetes JSON, NDJSON, or YAML files to audit.")
     parser.add_argument(
-        "--min-severity",
-        choices=("low", "medium", "high"),
-        default="low",
-        help="Only report findings at or above this severity (default: low).",
+        "--input-format",
+        choices=("auto", "json", "yaml"),
+        default="auto",
+        help="Input format: JSON/NDJSON or YAML manifests (default: auto).",
     )
-    parser.add_argument(
-        "--fail-on-findings",
-        action="store_true",
-        help="Exit with status 1 when at least one finding is reported.",
-    )
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    add_common_arguments(parser, __version__, PROG)
     return parser
 
 
@@ -71,18 +67,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"warning: {raw_path}: {exc}", file=sys.stderr)
             continue
         scanned += 1
-        merge(parsed, parse_text(text, source=raw_path))
+        if args.input_format == "yaml":
+            merge(parsed, parse_yaml(text, source=raw_path))
+        else:
+            merge(parsed, parse_text(text, source=raw_path))
     result = audit(parsed.workloads, min_severity=args.min_severity)
-    result["summary"]["files_scanned"] = scanned
     result["summary"]["ignored_objects"] = parsed.ignored_objects
     result["summary"]["malformed_lines"] = len(parsed.malformed_lines)
-    result["errors"] = errors
-    if args.json:
-        print(json.dumps(result, indent=2, ensure_ascii=False))
-    else:
-        print(render_text(result))
-    if scanned == 0 and errors:
-        return 2
-    if args.fail_on_findings and result["findings"]:
-        return 1
-    return 0
+    return finish_output(
+        result,
+        args,
+        PROG,
+        __version__,
+        render_text,
+        scanned=scanned,
+        errors=errors,
+    )

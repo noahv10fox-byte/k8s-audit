@@ -6,6 +6,8 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+from k8s_audit.miniyaml import parse_documents
+
 SUPPORTED_KINDS = {
     "CronJob",
     "DaemonSet",
@@ -109,8 +111,16 @@ def _add_object(parsed: ParsedK8s, obj: Any, source: str, line: int) -> None:
         parsed.malformed_lines.append((source, line, error or rendered))
 
 
+def _looks_like_yaml(stripped: str) -> bool:
+    for raw_line in stripped.splitlines()[:40]:
+        line = raw_line.strip()
+        if line.startswith(("apiVersion:", "kind:", "---")) or "kind:" in line.split("#", 1)[0]:
+            return True
+    return False
+
+
 def parse_text(text: str, source: str = "<stdin>") -> ParsedK8s:
-    """Parse JSON, List, array, or NDJSON content. Never raise on bad input."""
+    """Parse JSON, YAML, List, array, or NDJSON content. Never raise on bad input."""
 
     parsed = ParsedK8s()
     stripped = text.strip()
@@ -126,6 +136,9 @@ def parse_text(text: str, source: str = "<stdin>") -> ParsedK8s:
             _add_object(parsed, payload, source, 1)
             return parsed
 
+    if _looks_like_yaml(stripped):
+        return parse_yaml(text, source)
+
     for number, raw_line in enumerate(text.splitlines(), start=1):
         line = raw_line.strip()
         if not line:
@@ -136,6 +149,18 @@ def parse_text(text: str, source: str = "<stdin>") -> ParsedK8s:
             parsed.malformed_lines.append((source, number, line[:200]))
             continue
         _add_object(parsed, item, source, number)
+    return parsed
+
+
+def parse_yaml(text: str, source: str = "<stdin>") -> ParsedK8s:
+    """Parse YAML manifests using the bundled YAML subset parser."""
+
+    parsed = ParsedK8s()
+    documents, errors = parse_documents(text)
+    for line, document in documents:
+        _add_object(parsed, document, source, line)
+    for line, message in errors:
+        parsed.malformed_lines.append((source, line, message[:200]))
     return parsed
 
 
