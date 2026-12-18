@@ -5,6 +5,7 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,4 +34,4 @@ jobs:
       - name: Types
         run: mypy src
       - name: Tests
-        run: pytest --cov=k8s_audit --cov-branch --cov-report=term-missing --cov-fail-under=85
+        run: pytest --cov=k8s_audit --cov-branch --cov-report=term-missing --cov-fail-under=90
