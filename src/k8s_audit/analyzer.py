@@ -23,6 +23,13 @@ SENSITIVE_ENV_RE = re.compile(
     r"(pass(?:word|wd)?|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)",
     re.IGNORECASE,
 )
+SAFE_SYSCTLS = {
+    "kernel.shm_rmid_forced",
+    "net.ipv4.ip_local_port_range",
+    "net.ipv4.ip_unprivileged_port_start",
+    "net.ipv4.ping_group_range",
+    "net.ipv4.tcp_syncookies",
+}
 SENSITIVE_HOST_PREFIXES = (
     "/boot",
     "/dev",
@@ -91,6 +98,7 @@ def _finding(
         "kind": workload.kind,
         "namespace": workload.namespace,
         "name": workload.name,
+        "entity": f"{workload.namespace}/{workload.name}",
         "container": container,
         "message": message,
     }
@@ -146,6 +154,31 @@ def _container_findings(
                 "seccomp_unconfined",
                 "medium",
                 "seccomp or AppArmor profile is explicitly Unconfined",
+                name,
+            )
+        )
+    elif not security.get("seccompProfile") and not pod_security.get("seccompProfile"):
+        findings.append(
+            _finding(
+                workload,
+                "missing_seccomp",
+                "medium",
+                "no seccomp profile is configured (RuntimeDefault recommended)",
+                name,
+            )
+        )
+    capability_config = _dict(security.get("capabilities"))
+    dropped = capability_config.get("drop")
+    dropped_all = isinstance(dropped, list) and any(
+        isinstance(item, str) and item.upper() == "ALL" for item in dropped
+    )
+    if not dropped_all:
+        findings.append(
+            _finding(
+                workload,
+                "capabilities_not_dropped",
+                "low",
+                "capabilities.drop does not include ALL",
                 name,
             )
         )
@@ -256,9 +289,13 @@ def audit(workloads: list[Workload], min_severity: str = "low") -> dict[str, Any
     for workload in workloads:
         spec = workload.pod_spec
         pod_security = _dict(spec.get("securityContext"))
+        host_namespace = False
+        host_mount = False
+        privileged = False
 
         for field in ("hostNetwork", "hostPID", "hostIPC"):
             if spec.get(field) is True:
+                host_namespace = True
                 findings.append(
                     _finding(
                         workload,
@@ -267,6 +304,22 @@ def audit(workloads: list[Workload], min_severity: str = "low") -> dict[str, Any
                         f"{field} is enabled",
                     )
                 )
+
+        sysctls = pod_security.get("sysctls")
+        if isinstance(sysctls, list):
+            for sysctl in sysctls:
+                if not isinstance(sysctl, dict):
+                    continue
+                sysctl_name = _text(sysctl.get("name"))
+                if sysctl_name and sysctl_name not in SAFE_SYSCTLS:
+                    findings.append(
+                        _finding(
+                            workload,
+                            "unsafe_sysctl",
+                            "medium",
+                            f"unsafe sysctl is set: {sysctl_name}",
+                        )
+                    )
 
         volumes = spec.get("volumes")
         if isinstance(volumes, list):
@@ -277,6 +330,7 @@ def audit(workloads: list[Workload], min_severity: str = "low") -> dict[str, Any
                 if host_path:
                     volume_name = _text(volume.get("name")) or "unnamed"
                     path = _text(host_path.get("path")) or "unknown"
+                    host_mount = True
                     findings.append(
                         _finding(
                             workload,
@@ -311,7 +365,20 @@ def audit(workloads: list[Workload], min_severity: str = "low") -> dict[str, Any
                 continue
             for container in items:
                 if isinstance(container, dict):
-                    findings.extend(_container_findings(workload, container, pod_security))
+                    container_findings = _container_findings(workload, container, pod_security)
+                    if any(item["rule"] == "privileged_container" for item in container_findings):
+                        privileged = True
+                    findings.extend(container_findings)
+
+        if privileged and (host_namespace or host_mount):
+            findings.append(
+                _finding(
+                    workload,
+                    "container_escape_risk",
+                    "high",
+                    "privileged container combined with host namespaces or hostPath mounts",
+                )
+            )
 
     threshold = SEVERITY_RANK.get(min_severity, 2)
     filtered = [item for item in findings if SEVERITY_RANK[item["severity"]] <= threshold]

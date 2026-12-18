@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "k8s-audit"
-version = "0.2.0"
-description = "Offline audit of Kubernetes workload JSON exports for privileged containers, host mounts, root users, dangerous capabilities, mutable images and missing limits."
+version = "0.3.0"
+description = "Offline audit of Kubernetes workload JSON and YAML exports for privileged containers, host mounts, root users, dangerous capabilities, mutable images and missing limits."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Ciberespai Team" }]
-keywords = ["kubernetes", "k8s", "audit", "hardening", "security", "pods", "cli"]
+keywords = ["kubernetes", "k8s", "audit", "hardening", "security", "pods", "cli", "sarif", "correlation", "ci"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",

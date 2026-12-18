@@ -13,12 +13,18 @@ SAMPLE = {
             "metadata": {"name": "good", "namespace": "default"},
             "spec": {
                 "automountServiceAccountToken": False,
-                "securityContext": {"runAsNonRoot": True},
+                "securityContext": {
+                    "runAsNonRoot": True,
+                    "seccompProfile": {"type": "RuntimeDefault"},
+                },
                 "containers": [
                     {
                         "name": "app",
                         "image": "nginx@sha256:" + "a" * 64,
-                        "securityContext": {"allowPrivilegeEscalation": False},
+                        "securityContext": {
+                            "allowPrivilegeEscalation": False,
+                            "capabilities": {"drop": ["ALL"]},
+                        },
                         "resources": {"limits": {"cpu": "100m", "memory": "128Mi"}},
                     }
                 ],
@@ -103,8 +109,8 @@ def test_cli_version_and_bad_severity(tmp_path: Path, capsys: Any) -> None:
         main(["--version"])
     except SystemExit as exc:
         assert exc.code == 0
-    assert __version__ == "0.2.0"
-    assert "0.2.0" in capsys.readouterr().out
+    assert __version__ == "0.3.0"
+    assert "0.3.0" in capsys.readouterr().out
 
     try:
         main([str(tmp_path / "x"), "--min-severity", "urgent"])

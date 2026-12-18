@@ -10,7 +10,12 @@ from typing import Any
 
 from k8s_audit import __version__
 from k8s_audit.analyzer import audit
-from k8s_audit.gate import add_common_arguments, finish_output
+from k8s_audit.gate import (
+    add_common_arguments,
+    finish_output,
+    load_config,
+    resolve_min_severity,
+)
 from k8s_audit.parser import ParsedK8s, merge, parse_text, parse_yaml
 
 PROG = "k8s-audit"
@@ -55,6 +60,12 @@ def render_text(result: dict[str, Any]) -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    try:
+        config = load_config(args.config)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    min_severity = resolve_min_severity(args, config)
     parsed = ParsedK8s()
     errors: list[dict[str, str]] = []
     scanned = 0
@@ -71,7 +82,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             merge(parsed, parse_yaml(text, source=raw_path))
         else:
             merge(parsed, parse_text(text, source=raw_path))
-    result = audit(parsed.workloads, min_severity=args.min_severity)
+    result = audit(parsed.workloads, min_severity=min_severity)
     result["summary"]["ignored_objects"] = parsed.ignored_objects
     result["summary"]["malformed_lines"] = len(parsed.malformed_lines)
     return finish_output(
@@ -82,4 +93,5 @@ def main(argv: Sequence[str] | None = None) -> int:
         render_text,
         scanned=scanned,
         errors=errors,
+        config=config,
     )

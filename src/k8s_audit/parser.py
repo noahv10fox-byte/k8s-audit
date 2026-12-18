@@ -89,7 +89,7 @@ def _from_object(obj: Any, source: str, line: int) -> tuple[Workload | None, boo
 
 
 def _add_object(parsed: ParsedK8s, obj: Any, source: str, line: int) -> None:
-    if isinstance(obj, dict) and obj.get("kind") == "List":
+    if isinstance(obj, dict) and str(obj.get("kind", "")).endswith("List"):
         items = obj.get("items")
         if isinstance(items, list):
             for index, item in enumerate(items, start=1):

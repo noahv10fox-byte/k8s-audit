@@ -18,7 +18,7 @@ def workload(spec: dict[str, Any], name: str = "web", kind: str = "Deployment") 
 def hardened_spec() -> dict[str, Any]:
     return {
         "automountServiceAccountToken": False,
-        "securityContext": {"runAsNonRoot": True},
+        "securityContext": {"runAsNonRoot": True, "seccompProfile": {"type": "RuntimeDefault"}},
         "containers": [
             {
                 "name": "app",
@@ -111,7 +111,7 @@ def test_detects_pod_and_container_risks() -> None:
 def test_image_tag_rules() -> None:
     spec = {
         "automountServiceAccountToken": False,
-        "securityContext": {"runAsNonRoot": True},
+        "securityContext": {"runAsNonRoot": True, "seccompProfile": {"type": "RuntimeDefault"}},
         "containers": [
             {
                 "name": "no-tag",

@@ -204,9 +204,11 @@ def test_cli_text_and_missing(tmp_path: Path, capsys: Any) -> None:
     clean.write_text(
         "apiVersion: v1\nkind: Pod\nmetadata:\n  name: ok\nspec:\n"
         "  automountServiceAccountToken: false\n  securityContext:\n    runAsNonRoot: true\n"
+        "    seccompProfile:\n      type: RuntimeDefault\n"
         "  containers:\n    - name: app\n      image: nginx@sha256:" + "a" * 64 + "\n"
         "      securityContext:\n        allowPrivilegeEscalation: false\n"
         "        readOnlyRootFilesystem: true\n"
+        "        capabilities:\n          drop: [ALL]\n"
         "      resources:\n        limits:\n          cpu: 100m\n          memory: 64Mi\n",
         encoding="utf-8",
     )

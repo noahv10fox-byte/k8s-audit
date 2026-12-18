@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.3.0] - 2026-12-18
+
+### Added
+
+- Added flattening for any `*List` Kubernetes resource kind.
+- Added `missing_seccomp`, `capabilities_not_dropped`, `unsafe_sysctl`, and `container_escape_risk` rules and entity fields for correlation.
+- Added `--config` JSON settings and `--correlate` cross-finding correlation.
+- Added severity summary trailer in text output and documented exit codes 0/1/2.
+
+### Changed
+
+- Added gate tests for external config, correlations, severity overrides, and exit codes; all repositories stay above 90% branch coverage.
+- Updated README with new formats, rules, config examples, and declared limits.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
@@ -20,5 +34,6 @@ All notable changes to this project are documented in this file.
 
 Initial release.
 
+[0.3.0]: https://github.com/noahv10fox-byte/k8s-audit/releases/tag/v0.3.0
 [0.2.0]: https://github.com/noahv10fox-byte/k8s-audit/releases/tag/v0.2.0
 [0.1.0]: https://github.com/noahv10fox-byte/k8s-audit/releases/tag/v0.1.0
